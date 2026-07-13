@@ -12,13 +12,9 @@ if (status === {{ response.StatusCode }}{% if response.CheckChunkedStatusCode %}
     {% template Client.ProcessResponse.HandleStatusCode %}
 }
 {%- else %}if (status !== 200 && status !== 204) {
-    const errorResult = responseBlob === null || responseBlob === undefined
-        ? null
-        : decodeMessagePack(responseBlob);
-    const errorResponse = errorResult === null || errorResult === undefined
-        ? ""
-        : JSON.stringify(errorResult);
-    return throwException("An unexpected server error occurred.", status, errorResponse, _headers, errorResult);
+    return blobToText(responseBlob).pipe({{ Framework.RxJs.ObservableMergeMapMethod }}((_responseText: string) => {
+        return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+    }));
 }
 {% template Client.ProcessResponse.Return -%}
 {% endif -%}

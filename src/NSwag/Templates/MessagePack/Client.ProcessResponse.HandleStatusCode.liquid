@@ -37,10 +37,9 @@ return {{ Framework.RxJs.ObservableOfMethod }}(new {{ operation.ResponseClass }}
 return {{ Framework.RxJs.ObservableOfMethod }}(result{{ response.StatusCode }});
 {%             endif -%}
 {%         else -%}
-const errorResponse{{ response.StatusCode }} = result{{ response.StatusCode }} === null || result{{ response.StatusCode }} === undefined
-    ? ""
-    : JSON.stringify(result{{ response.StatusCode }});
-return throwException("{{ response.ExceptionDescription }}", status, errorResponse{{ response.StatusCode }}, _headers, result{{ response.StatusCode }});
+return blobToText(responseBlob).pipe({{ Framework.RxJs.ObservableMergeMapMethod }}((_responseText: string) => {
+    return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+}));
 {%         endif -%}
 {%     elsif response.IsSuccess -%}
 {%         if operation.WrapResponse -%}
@@ -53,12 +52,8 @@ return {{ Framework.RxJs.ObservableOfMethod }}<{{ operation.ResultType }}>(null 
 {%             endif -%}
 {%         endif -%}
 {%     else -%}
-const errorResult{{ response.StatusCode }} = responseBlob === null || responseBlob === undefined
-    ? null
-    : decodeMessagePack(responseBlob);
-const errorResponse{{ response.StatusCode }} = errorResult{{ response.StatusCode }} === null || errorResult{{ response.StatusCode }} === undefined
-    ? ""
-    : JSON.stringify(errorResult{{ response.StatusCode }});
-return throwException("{{ response.ExceptionDescription }}", status, errorResponse{{ response.StatusCode }}, _headers, errorResult{{ response.StatusCode }});
+return blobToText(responseBlob).pipe({{ Framework.RxJs.ObservableMergeMapMethod }}((_responseText: string) => {
+    return throwException("{{ response.ExceptionDescription }}", status, _responseText, _headers);
+}));
 {%     endif -%}
 {% endif -%}

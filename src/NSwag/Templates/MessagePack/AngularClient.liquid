@@ -118,7 +118,7 @@
 {%- if Framework.Angular.UseHttpClient -%}
         const responseBlob =
             response instanceof HttpResponse ? response.body :
-            (response as any).error instanceof ArrayBuffer ? (response as any).error : undefined;
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
 {%- endif -%}
 
         {% template Client.ProcessResponse %}

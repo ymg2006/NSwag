@@ -40,6 +40,21 @@ function throwException(message: string, status: number, response: string, heade
 {% endif -%}
 }
 
+function blobToText(blob: any): Observable<string> {
+    return new Observable<string>((observer: any) => {
+        if (!blob) {
+            observer.next("");
+            observer.complete();
+        } else {
+            let reader = new FileReader();
+            reader.onload = event => {
+                observer.next((event.target as any).result);
+                observer.complete();
+            };
+            reader.readAsText(blob);
+        }
+    });
+}
 function encodeMessagePack(value: any): ArrayBuffer | undefined {
     if (value === undefined) {
         return undefined;
