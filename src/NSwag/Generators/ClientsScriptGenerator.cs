@@ -258,6 +258,7 @@ namespace NSwag.Generators
             nswagTypes.Add("throwException");
             if (_serializer == SerializerKind.MessagePack)
             {
+                nswagTypes.Add("blobToText");
                 nswagTypes.Add("encodeMessagePack");
                 nswagTypes.Add("decodeMessagePack");
             }
