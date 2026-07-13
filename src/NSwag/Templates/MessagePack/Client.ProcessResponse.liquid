@@ -1,0 +1,24 @@
+{% template Client.ProcessResponse.ReadHeaders %}
+{% if operation.HandleReferences and operation.RequiresMappings -%}
+let _mappings: { source: any, target: any }[] = [];
+{% endif -%}
+{% for response in operation.Responses -%}
+if (status === {{ response.StatusCode }}{% if response.CheckChunkedStatusCode %} || status === 206{% endif %}) {
+    {% template Client.ProcessResponse.HandleStatusCode %}
+} else {% endfor -%}
+{% if operation.HasDefaultResponse -%}
+{
+{%-     assign response = operation.DefaultResponse -%}
+    {% template Client.ProcessResponse.HandleStatusCode %}
+}
+{%- else %}if (status !== 200 && status !== 204) {
+    const errorResult = responseBlob === null || responseBlob === undefined
+        ? null
+        : decodeMessagePack(responseBlob);
+    const errorResponse = errorResult === null || errorResult === undefined
+        ? ""
+        : JSON.stringify(errorResult);
+    return throwException("An unexpected server error occurred.", status, errorResponse, _headers, errorResult);
+}
+{% template Client.ProcessResponse.Return -%}
+{% endif -%}

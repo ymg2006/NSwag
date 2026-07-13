@@ -1,0 +1,64 @@
+{% if operation.CanRequestBlobs and response.IsFile -%}
+const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+if (fileName) {
+    fileName = decodeURIComponent(fileName);
+} else {
+    fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+    fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+}
+const contentType = response.headers ? response.headers.get("content-type") : undefined;
+const fileData = responseBlob === null || responseBlob === undefined
+    ? new Blob([], { type: contentType ?? "application/octet-stream" })
+    : new Blob([responseBlob as ArrayBuffer], { type: contentType ?? "application/octet-stream" });
+{%     if operation.WrapResponse -%}
+return {{ Framework.RxJs.ObservableOfMethod }}(new {{ operation.ResponseClass }}(status, _headers, { fileName: fileName, data: fileData, status: status, headers: _headers }));
+{%     else -%}
+return {{ Framework.RxJs.ObservableOfMethod }}({ fileName: fileName, data: fileData, status: status, headers: _headers });
+{%     endif -%}
+{% else -%}
+{%     if response.HasType -%}
+let result{{ response.StatusCode }}: any = null;
+{%         if response.UseDtoClass or response.IsDateOrDateTime -%}
+let resultData{{ response.StatusCode }} = responseBlob === null || responseBlob === undefined
+    ? null
+    : decodeMessagePack(responseBlob);
+{{ response.DataConversionCode }}
+{%         else -%}
+result{{ response.StatusCode }} = (responseBlob === null || responseBlob === undefined
+    ? null
+    : decodeMessagePack(responseBlob)) as {{ response.Type }};
+{%         endif -%}
+{%         if response.IsSuccess -%}
+{%             if operation.WrapResponse -%}
+return {{ Framework.RxJs.ObservableOfMethod }}(new {{ operation.ResponseClass }}(status, _headers, result{{ response.StatusCode }}));
+{%             else -%}
+return {{ Framework.RxJs.ObservableOfMethod }}(result{{ response.StatusCode }});
+{%             endif -%}
+{%         else -%}
+const errorResponse{{ response.StatusCode }} = result{{ response.StatusCode }} === null || result{{ response.StatusCode }} === undefined
+    ? ""
+    : JSON.stringify(result{{ response.StatusCode }});
+return throwException("{{ response.ExceptionDescription }}", status, errorResponse{{ response.StatusCode }}, _headers, result{{ response.StatusCode }});
+{%         endif -%}
+{%     elsif response.IsSuccess -%}
+{%         if operation.WrapResponse -%}
+return {{ Framework.RxJs.ObservableOfMethod }}<{{ operation.ResultType }}>(new {{ operation.ResponseClass }}(status, _headers, null as any));
+{%         else -%}
+{%             if Framework.UseRxJs7 -%}
+return {{ Framework.RxJs.ObservableOfMethod }}(null as any);
+{%             else -%}
+return {{ Framework.RxJs.ObservableOfMethod }}<{{ operation.ResultType }}>(null as any);
+{%             endif -%}
+{%         endif -%}
+{%     else -%}
+const errorResult{{ response.StatusCode }} = responseBlob === null || responseBlob === undefined
+    ? null
+    : decodeMessagePack(responseBlob);
+const errorResponse{{ response.StatusCode }} = errorResult{{ response.StatusCode }} === null || errorResult{{ response.StatusCode }} === undefined
+    ? ""
+    : JSON.stringify(errorResult{{ response.StatusCode }});
+return throwException("{{ response.ExceptionDescription }}", status, errorResponse{{ response.StatusCode }}, _headers, errorResult{{ response.StatusCode }});
+{%     endif -%}
+{% endif -%}

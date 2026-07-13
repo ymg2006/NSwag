@@ -58,6 +58,7 @@ namespace NSwag
                     break;
             }
             Log.Information("Using {0} for generating file names", config.FileCase);
+            Log.Information("Using {0} as serializer", config.Serializer);
 
             Log.Information("Read config files:[{0}]", config.ConfigPath);
             var stopwatch = Stopwatch.StartNew();
@@ -78,7 +79,7 @@ namespace NSwag
             settings.ExcludedParameterNames ??= [];
             Constant.TsBaseType.AddRange(settings.ExcludedParameterNames);
             // Utilities
-            var utilitiesScriptGenerator = new UtilitiesScriptGenerator(settings, swaggerDocument, caseConverter);
+            var utilitiesScriptGenerator = new UtilitiesScriptGenerator(settings, swaggerDocument, caseConverter, config.Serializer);
             await utilitiesScriptGenerator.GenerateUtilitiesFilesAsync(outputDirectory);
             stopwatch.Stop();
             Log.Information("Generate utilities complete, used time:{0}ms", stopwatch.Elapsed.TotalMilliseconds);
@@ -91,7 +92,7 @@ namespace NSwag
             Log.Information("Generate dto files over, used time:{0}ms", stopwatch.Elapsed.TotalMilliseconds);
             // Service proxies
             stopwatch.Restart();
-            var clientsScriptGenerator = new ClientsScriptGenerator(settings, swaggerDocument, caseConverter);
+            var clientsScriptGenerator = new ClientsScriptGenerator(settings, swaggerDocument, caseConverter, config.Serializer);
             clientsScriptGenerator.SetDtoPath(config.DtoPath);
             await clientsScriptGenerator.GenerateClientClassFilesAsync(outputDirectory);
             stopwatch.Stop();

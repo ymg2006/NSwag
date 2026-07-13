@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using NSwag.Models;
 using Serilog;
 
 namespace NSwag.Helpers;
@@ -20,6 +21,8 @@ public class GeneratorConfigModel
     public string DtoPath { get; set; } = "";
 
     public string FileCase { get; set; } = "";
+
+    public SerializerKind Serializer { get; set; } = SerializerKind.Json;
 
     public void SetConfigPath(string arg, string currentDirectory)
     {

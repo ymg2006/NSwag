@@ -1,4 +1,7 @@
-﻿using System.IO;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -22,21 +25,20 @@ public class CommonCodeGenerator
         var stringBuilder = new StringBuilder();
         var flag = false;
         var hasImport = false;
+
         foreach (var str in sourceCodeLines)
         {
-            if (str.StartsWith("import"))
+            if (str.StartsWith("import", StringComparison.Ordinal))
             {
                 hasImport = true;
                 flag = true;
             }
-            else
+            else if (flag)
             {
-                if (flag)
-                {
-                    stringBuilder.Append(importCode);
-                    flag = false;
-                }
+                stringBuilder.Append(importCode);
+                flag = false;
             }
+
             stringBuilder.AppendLine(str);
         }
 
@@ -44,21 +46,67 @@ public class CommonCodeGenerator
         {
             stringBuilder.Insert(0, importCode);
         }
+
         return stringBuilder.ToString();
     }
 
-    public static async Task<string> GetCommonImportFromUtilitiesAsync(string outputDir, string utilitiesModuleName)
+    public static async Task<string> GetCommonImportFromUtilitiesAsync(
+        string outputDirectory,
+        string utilitiesModuleName,
+        IEnumerable<string>? excludedModules = null)
     {
-        var utilitiesCodeLines =
-            await File.ReadAllLinesAsync(Path.Combine(outputDir, utilitiesModuleName + ".ts"), Encoding.UTF8);
-        var builder = new StringBuilder();
-        foreach (var line in utilitiesCodeLines)
+        var utilitiesPath = Path.Combine(
+            outputDirectory,
+            utilitiesModuleName + ".ts");
+
+        if (!File.Exists(utilitiesPath))
         {
-            if (line.Trim().StartsWith("import"))
-            {
-                builder.AppendLine(line);
-            }
+            return string.Empty;
         }
+
+        var exclusions = new HashSet<string>(
+            excludedModules ?? Enumerable.Empty<string>(),
+            StringComparer.OrdinalIgnoreCase);
+
+        var lines = await File.ReadAllLinesAsync(utilitiesPath, Encoding.UTF8);
+        var builder = new StringBuilder();
+
+        foreach (var line in lines)
+        {
+            var trimmedLine = line.TrimStart();
+
+            if (!trimmedLine.StartsWith("import ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (exclusions.Any(moduleName =>
+                    IsImportFromModule(trimmedLine, moduleName)))
+            {
+                continue;
+            }
+
+            builder.AppendLine(line);
+        }
+
         return builder.ToString();
+    }
+
+    private static bool IsImportFromModule(
+        string importLine,
+        string moduleName)
+    {
+        return importLine.IndexOf(
+                   $"from '{moduleName}'",
+                   StringComparison.OrdinalIgnoreCase) >= 0 ||
+               importLine.IndexOf(
+                   $"from \"{moduleName}\"",
+                   StringComparison.OrdinalIgnoreCase) >= 0 ||
+               importLine.IndexOf(
+                   $"import '{moduleName}'",
+                   StringComparison.OrdinalIgnoreCase) >= 0 ||
+               importLine.IndexOf(
+                   $"import \"{moduleName}\"",
+                   StringComparison.OrdinalIgnoreCase) >= 0;
     }
 }

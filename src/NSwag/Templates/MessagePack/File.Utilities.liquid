@@ -1,0 +1,72 @@
+{% if RequiresClientFunctions -%}
+import { decode, encode } from "@msgpack/msgpack";
+import type { DecoderOptions } from "@msgpack/msgpack";
+
+const messagePackDecoderOptions: DecoderOptions = {
+    mapKeyConverter: (key: unknown): string | number => {
+        if (typeof key === "number") {
+            return key;
+        }
+
+        if (typeof key !== "string") {
+            throw new globalThis.TypeError(`Unsupported MessagePack map key type: ${typeof key}`);
+        }
+
+        if (key.length === 0) {
+            return key;
+        }
+
+        const convertedKey = key.charAt(0).toLowerCase() + key.slice(1);
+        if (
+            convertedKey === "__proto__" ||
+            convertedKey === "constructor" ||
+            convertedKey === "prototype"
+        ) {
+            throw new globalThis.TypeError(`Unsafe MessagePack map key: ${convertedKey}`);
+        }
+
+        return convertedKey;
+    }
+};
+
+function throwException(message: string, status: number, response: string, headers: { [key: string]: any; }, result?: any): Observable<any> {
+{% if WrapDtoExceptions -%}
+    return {{ Framework.RxJs.ObservableThrowMethod }}({% if Framework.UseRxJs7 %}() => {% endif %}new {{ ExceptionClassName }}(message, status, response, headers, result));
+{%- else -%}
+    if (result !== null && result !== undefined)
+        return {{ Framework.RxJs.ObservableThrowMethod }}({% if Framework.UseRxJs7 %}() => {% endif %}result);
+    else
+        return {{ Framework.RxJs.ObservableThrowMethod }}({% if Framework.UseRxJs7 %}() => {% endif %}new {{ ExceptionClassName }}(message, status, response, headers, null));
+{% endif -%}
+}
+
+function encodeMessagePack(value: any): ArrayBuffer | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    const encoded = encode(value);
+    return encoded.buffer.slice(
+        encoded.byteOffset,
+        encoded.byteOffset + encoded.byteLength
+    ) as ArrayBuffer;
+}
+
+function decodeMessagePack(
+    value: ArrayBuffer
+): any {
+    if (value.byteLength === 0) {
+        return null;
+    }
+
+    const decoded = decode(value, messagePackDecoderOptions) as any;
+    const result =
+        decoded !== null &&
+        decoded !== undefined &&
+        typeof decoded === "object" &&
+        Object.prototype.hasOwnProperty.call(decoded, "result")
+            ? decoded.result
+            : decoded;
+
+    return result;
+}
+{% endif -%}

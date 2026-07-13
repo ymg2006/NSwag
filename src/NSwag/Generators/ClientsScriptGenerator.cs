@@ -13,6 +13,7 @@ using NSwag.CodeGeneration.TypeScript.Models;
 using NSwag.Constants;
 using NSwag.Extensions;
 using NSwag.Helpers;
+using NSwag.Models;
 
 namespace NSwag.Generators
 {
@@ -24,6 +25,7 @@ namespace NSwag.Generators
         private readonly string _utilitiesModuleName;
         private readonly TypeScriptTypeResolver _resolver;
         private readonly TypeScriptClientGenerator _typeScriptClientGenerator;
+        private readonly SerializerKind _serializer;
 
         private readonly MethodInfo? _generateClientTypesMethodInfo = typeof(TypeScriptClientGenerator).GetMethod(
             "GenerateClientTypes",
@@ -31,11 +33,14 @@ namespace NSwag.Generators
 
         private Func<string, string> CaseConverter { get; }
 
-        public ClientsScriptGenerator(TypeScriptClientGeneratorSettings settings, OpenApiDocument openApiDocument, Func<string, string> caseConverter)
+        public ClientsScriptGenerator(TypeScriptClientGeneratorSettings settings, OpenApiDocument openApiDocument, Func<string, string> caseConverter, SerializerKind serializer = SerializerKind.Json)
         {
+            SerializerTemplateHelper.Configure(settings, serializer);
+
             _settings = settings;
             _openApiDocument = openApiDocument;
-            settings.ExcludedParameterNames ??= Array.Empty<string>();
+            _serializer = serializer;
+            settings.ExcludedParameterNames ??= [];
             Constant.TsBaseType.AddRange(settings.ExcludedParameterNames);
             _resolver = new TypeScriptTypeResolver(settings.TypeScriptGeneratorSettings);
             _openApiDocument = openApiDocument;
@@ -51,28 +56,63 @@ namespace NSwag.Generators
 
         public async Task GenerateClientClassFilesAsync(string outputDirectory)
         {
-            //output directory exists for sure since it is created in GenerateDtoFilesAsync
             var fileNames = new List<string>();
+
+            // The generated client classes still need Angular/RxJS imports
+            // produced in utilities.ts. Only package imports that are internal
+            // to utilities.ts are excluded.
+            var excludedCommonImports = _serializer == SerializerKind.MessagePack
+                ? new[] { "@msgpack/msgpack" }
+                : null;
+
+            var commonImportCode =
+                await CommonCodeGenerator.GetCommonImportFromUtilitiesAsync(
+                    outputDirectory,
+                    _utilitiesModuleName,
+                    excludedCommonImports);
+
             foreach (var clientClass in GenerateClientClasses())
             {
                 var fileName = CaseConverter.Invoke(clientClass.Key);
-                var path = Path.Combine(outputDirectory, fileName + ".ts");
-                var classCode = clientClass.Value;
-                var commonImportCode = await CommonCodeGenerator.GetCommonImportFromUtilitiesAsync(outputDirectory, _utilitiesModuleName);
-                classCode = commonImportCode + classCode;
+                var path = Path.Combine(
+                    outputDirectory,
+                    fileName + ".ts");
+
+                var classCode =
+                    commonImportCode +
+                    clientClass.Value;
+
                 fileNames.Add(fileName);
-                await IoHelper.HandleFileAsync(path, CommonCodeGenerator.AppendDisabledLint(classCode));
+
+                await IoHelper.HandleFileAsync(
+                    path,
+                    CommonCodeGenerator.AppendDisabledLint(classCode));
             }
 
-            var indexFile = Path.Combine(outputDirectory, "index.ts");
-            if (File.Exists(indexFile)) IoHelper.TryDeleteFile(indexFile);
+            var indexFile = Path.Combine(
+                outputDirectory,
+                "index.ts");
 
-            var utilsName = CaseConverter.Invoke(Constant.UtilsName);
-            var toDeleteFiles = Directory.GetFiles(outputDirectory, "*.ts", SearchOption.TopDirectoryOnly)
+            if (File.Exists(indexFile))
+            {
+                IoHelper.TryDeleteFile(indexFile);
+            }
+
+            var utilsName =
+                CaseConverter.Invoke(Constant.UtilsName);
+
+            var toDeleteFiles = Directory
+                .GetFiles(
+                    outputDirectory,
+                    "*.ts",
+                    SearchOption.TopDirectoryOnly)
                 .Where(x =>
                 {
-                    var fileNameWithoutExtension = Path.GetFileNameWithoutExtension(x);
-                    return fileNameWithoutExtension != utilsName && !fileNames.Contains(fileNameWithoutExtension);
+                    var fileNameWithoutExtension =
+                        Path.GetFileNameWithoutExtension(x);
+
+                    return fileNameWithoutExtension != utilsName &&
+                           !fileNames.Contains(fileNameWithoutExtension);
                 });
 
             foreach (var file in toDeleteFiles)
@@ -132,6 +172,8 @@ namespace NSwag.Generators
             var controllerClassName = _settings.GenerateControllerName(controllerName);
             var clientCode =
                 GenerateClientClassWithNameAndOperations(controllerName, controllerClassName, operations.ToList());
+
+
             return CommonCodeGenerator.AppendImport(clientCode, GetClientClassHeaderForImport(operations));
         }
         /// <summary>
@@ -186,7 +228,7 @@ namespace NSwag.Generators
                 typeNames.AddRange(exceptionTypes);
                 if (Constant.UtilitiesModules.Contains(exceptionType))
                 {
-                    nswagTypes.Add(resultType);
+                    nswagTypes.Add(exceptionType);
                 }
             }
 
@@ -207,10 +249,18 @@ namespace NSwag.Generators
             }
             if (_typeScriptClientGenerator.Settings.Template == TypeScriptTemplate.Angular)
             {
-                nswagTypes.Add("blobToText");
+                if (_serializer != SerializerKind.MessagePack)
+                {
+                    nswagTypes.Add("blobToText");
+                }
                 nswagTypes.Add("API_BASE_URL");
             }
             nswagTypes.Add("throwException");
+            if (_serializer == SerializerKind.MessagePack)
+            {
+                nswagTypes.Add("encodeMessagePack");
+                nswagTypes.Add("decodeMessagePack");
+            }
             if (nswagTypes.Any())
             {
                 builder.AppendLine(
@@ -231,7 +281,7 @@ namespace NSwag.Generators
         public virtual string GenerateClientClassWithNameAndOperations(string controllerName,
             string controllerClassName, IEnumerable<TypeScriptOperationModel> operations)
         {
-            object[] paras = { controllerName, controllerClassName, operations };
+            object[] paras = [controllerName, controllerClassName, operations];
             var codes = _generateClientTypesMethodInfo?.Invoke(_typeScriptClientGenerator, paras) as IEnumerable<CodeArtifact>;
             return codes == null ? string.Empty : string.Join("\n", codes.Select(c => c.Code));
         }
